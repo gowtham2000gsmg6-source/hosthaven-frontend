@@ -1,5 +1,5 @@
 // ===================== API SERVICE =====================
-const API_BASE = 'http://localhost:8080/api/';
+const API_BASE = 'https://hosthaven-backend-9ql6.onrender.com/api/';
 
 function getAuthHeaders() {
   const user = JSON.parse(localStorage.getItem('user') || 'null');
