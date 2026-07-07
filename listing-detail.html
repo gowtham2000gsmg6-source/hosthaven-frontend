@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Property Detail – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+  <div class="page-container" id="main">
+    <div class="spinner-wrap"><div class="spinner"></div></div>
+  </div>
+
+  <!-- Review Modal -->
+  <div class="modal-overlay hidden" id="reviewModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="reviewModalTitle">Rate your stay</h2>
+        <button class="close-btn" id="closeReviewModal">×</button>
+      </div>
+      <div id="reviewModalAlert"></div>
+      <div class="form-group">
+        <label>Rating</label>
+        <div class="star-rating" id="starRating">
+          <span class="star active" data-val="1">⭐</span>
+          <span class="star active" data-val="2">⭐</span>
+          <span class="star active" data-val="3">⭐</span>
+          <span class="star active" data-val="4">⭐</span>
+          <span class="star active" data-val="5">⭐</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Comment</label>
+        <textarea id="reviewComment" placeholder="Tell us about your experience..." required></textarea>
+      </div>
+      <button class="btn-primary w-full" id="submitReviewBtn">Submit Review</button>
+    </div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script src="js/components/layout/navbar.js"></script>
+  <script src="js/components/listings/listing-card.js"></script>
+  <script>
+    const user = requireAuth();
+    renderNavbar('listings');
+
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    if (!id) redirect('listings.html');
+
+    let currentListing = null;
+    let selectedRating = 5;
+    let activeBookingId = null;
+
+    async function loadDetail() {
+      const main = document.getElementById('main');
+      try {
+        const [listing, reviews] = await Promise.all([
+          ListingService.getById(id),
+          ReviewService.getByListing(id).catch(() => []),
+        ]);
+        currentListing = listing;
+        document.title = listing.title + ' – HostHaven';
+        renderDetail(listing, reviews);
+      } catch (err) {
+        main.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    function renderDetail(listing, reviews) {
+      const isActive = listing.status === 'ACTIVE';
+      const isOwner  = user.role === 'PROPERTY_OWNER' || user.role === 'HOSPITALITY_ADMIN';
+      const isGuest  = user.role === 'GUEST';
+
+      const guestWidget = isGuest ? `
+        <div class="booking-widget">
+          <h3>Reserve this property</h3>
+          <div id="bookAlert"></div>
+          <div class="form-group">
+            <label>Check-In Date</label>
+            <input type="date" id="checkIn" min="${new Date().toISOString().split('T')[0]}"/>
+          </div>
+          <div class="form-group">
+            <label>Check-Out Date</label>
+            <input type="date" id="checkOut"/>
+          </div>
+          <button class="btn-primary w-full" id="reserveBtn" ${!isActive ? 'disabled' : ''}>
+            ${isActive ? '🏠 Reserve Now' : '🚫 Not Available'}
+          </button>
+        </div>` : '';
+
+      const ownerWidget = isOwner ? `
+        <div class="booking-widget">
+          <h3>Property Management</h3>
+          <div id="statusAlert"></div>
+          <p class="text-muted" style="margin-bottom:1rem">Current Status: ${statusBadge(listing.status)}</p>
+          <button class="btn-warning w-full" id="toggleMaintenanceBtn">
+            ${listing.status === 'MAINTENANCE' ? '✅ Mark as Active' : '🔧 Set Maintenance Mode'}
+          </button>
+        </div>` : '';
+
+      document.getElementById('main').innerHTML = `
+        <a href="listings.html" style="color:var(--neon-cyan);font-weight:600;font-size:.9rem;margin-bottom:1rem;display:inline-block">← Back to Listings</a>
+        <div class="hero-cinematic" data-parallax="0.08">
+          <img src="${listingImage(listing)}" alt="${listing.title}" onerror="this.onerror=null;this.src='${listingImage(listing.id)}';"/>
+          <div class="hero-cinematic-content">
+            <div class="status-live-pip" style="margin-bottom:.6rem"><span class="dot"></span>${listing.status}</div>
+            <h1 class="text-chrome">${listing.title}</h1>
+            <p>📍 ${listing.address}</p>
+          </div>
+        </div>
+        <div class="grid-asym-60-40">
+          <div class="detail-info">
+            <div style="margin-bottom:1rem">${statusBadge(listing.status)}&nbsp;&nbsp;⭐ ${listing.averageRating || '0.00'}</div>
+            <div class="detail-price">${formatPrice(listing.basePrice)} <span style="font-size:.9rem;font-weight:500;color:var(--text-3)">/ night</span></div>
+            <p style="color:var(--text-1);line-height:1.7;margin-bottom:1rem">${listing.description}</p>
+            ${listing.benefits ? `<div class="detail-benefits corner-brackets"><h4>✨ Benefits & Amenities</h4><p>${listing.benefits}</p></div>` : ''}
+
+            <div class="reviews-section">
+              <h2>Guest Reviews (${reviews.length})</h2>
+              ${reviews.length ? reviews.map(r => `
+                <div class="review-card">
+                  <div class="review-stars">${'⭐'.repeat(r.rating)}</div>
+                  <div class="review-comment">${r.comment || ''}</div>
+                  <div class="review-date">${formatDate(r.createdAt)}</div>
+                </div>`).join('') : '<p class="text-muted">No reviews yet.</p>'}
+            </div>
+          </div>
+          <div class="overlap-panel" style="margin-left:0">${guestWidget}${ownerWidget}</div>
+        </div>`;
+
+      if (isGuest) setupGuestBooking(listing);
+      if (isOwner) setupOwnerControls(listing);
+    }
+
+    function setupGuestBooking(listing) {
+      const reserveBtn = document.getElementById('reserveBtn');
+      const bookAlert  = document.getElementById('bookAlert');
+      if (!reserveBtn) return;
+      reserveBtn.addEventListener('click', async () => {
+        const checkIn  = document.getElementById('checkIn').value;
+        const checkOut = document.getElementById('checkOut').value;
+        if (!checkIn || !checkOut) {
+          showAlert(bookAlert, 'Please select check-in and check-out dates.', true); return;
+        }
+        if (checkOut <= checkIn) {
+          showAlert(bookAlert, 'Check-out must be after check-in.', true); return;
+        }
+        reserveBtn.disabled = true;
+        reserveBtn.textContent = 'Reserving...';
+        try {
+          await BookingService.create({
+            listingId: listing.id, guestId: user.id,
+            checkInDate: checkIn, checkOutDate: checkOut,
+          });
+          alert('Booking confirmed for ' + listing.title);
+          redirect('bookings.html');
+        } catch (err) {
+          showAlert(bookAlert, err.message, true);
+          reserveBtn.disabled = false;
+          reserveBtn.textContent = '🏠 Reserve Now';
+        }
+      });
+    }
+
+    function setupOwnerControls(listing) {
+      const toggleBtn   = document.getElementById('toggleMaintenanceBtn');
+      const statusAlert = document.getElementById('statusAlert');
+      if (!toggleBtn) return;
+      toggleBtn.addEventListener('click', async () => {
+        const newStatus = listing.status === 'MAINTENANCE' ? 'ACTIVE' : 'MAINTENANCE';
+        toggleBtn.disabled = true;
+        try {
+          await ListingService.updateStatus(listing.id, newStatus);
+          showAlert(statusAlert, `Status updated to ${newStatus}.`, false);
+          setTimeout(() => loadDetail(), 1500);
+        } catch (err) {
+          const msg = err.message || 'Failed to update property status. Please check for active bookings.';
+          alert(msg);
+          showAlert(statusAlert, msg, true);
+        } finally {
+          toggleBtn.disabled = false;
+        }
+      });
+    }
+
+    // ---- Star Rating ----
+    document.querySelectorAll('.star').forEach(star => {
+      star.addEventListener('click', () => {
+        selectedRating = parseInt(star.dataset.val);
+        document.querySelectorAll('.star').forEach(s => {
+          s.classList.toggle('active',   parseInt(s.dataset.val) <= selectedRating);
+          s.classList.toggle('inactive', parseInt(s.dataset.val) >  selectedRating);
+        });
+      });
+    });
+
+    document.getElementById('closeReviewModal').addEventListener('click', () => {
+      document.getElementById('reviewModal').classList.add('hidden');
+    });
+
+    document.getElementById('submitReviewBtn').addEventListener('click', async () => {
+      const comment = document.getElementById('reviewComment').value;
+      const alertEl = document.getElementById('reviewModalAlert');
+      if (!comment.trim()) { showAlert(alertEl, 'Please enter a comment.', true); return; }
+      try {
+        await ReviewService.create({ bookingId: activeBookingId, rating: selectedRating, comment });
+        showAlert(alertEl, 'Review submitted!', false);
+        setTimeout(() => {
+          document.getElementById('reviewModal').classList.add('hidden');
+          loadDetail();
+        }, 1200);
+      } catch (err) { showAlert(alertEl, err.message, true); }
+    });
+
+    loadDetail();
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>

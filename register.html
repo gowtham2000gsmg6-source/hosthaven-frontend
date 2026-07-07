@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Register – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <div class="auth-split">
+    <div class="auth-visual" data-parallax="0.05">
+      <img src="https://images.unsplash.com/photo-1449844908441-8829872d2607?w=1400&q=80&auto=format&fit=crop" alt="Cybernetic architecture at night"/>
+      <div class="auth-visual-content">
+        <span class="tag">Join The Network</span>
+        <h2 class="text-chrome">Your next chapter<br/>starts here.</h2>
+        <p>Whether you're hosting or exploring, HostHaven gives you the tools to make every stay effortless.</p>
+      </div>
+    </div>
+    <div class="auth-form-side">
+      <div class="auth-card corner-brackets">
+        <h1 class="text-neon-gradient">Create HostHaven Account</h1>
+        <p class="auth-subtitle">Join us and start your rental journey.</p>
+
+        <div id="alertBox"></div>
+
+        <form id="registerForm">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="fullName" placeholder="Enter your full name" required/>
+          </div>
+          <div class="form-group">
+            <label>Username</label>
+            <input type="text" name="username" placeholder="Choose a unique username" required/>
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" placeholder="name@example.com" required/>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" placeholder="Create a strong password" required/>
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select name="role">
+              <option value="GUEST">Guest (Traveler)</option>
+              <option value="PROPERTY_OWNER">Property Owner (Host)</option>
+              <option value="HOSPITALITY_ADMIN">Hospitality Admin</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-primary w-full" id="submitBtn">Register</button>
+        </form>
+
+        <div class="auth-footer">
+          Already have an account? <a href="login.html">Login here</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script>
+    if (Store.get('user')) redirect('index.html');
+
+    const form = document.getElementById('registerForm');
+    const alertBox = document.getElementById('alertBox');
+    const submitBtn = document.getElementById('submitBtn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating Account...';
+      alertBox.innerHTML = '';
+
+      try {
+        const user = await AuthService.register(data);
+        Store.set('user', user);
+        showAlert(alertBox, 'Account created successfully! Redirecting...', false);
+        setTimeout(() => redirect('index.html'), 1200);
+      } catch (err) {
+        showAlert(alertBox, err.message || 'Registration failed.', true);
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Register';
+      }
+    });
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>

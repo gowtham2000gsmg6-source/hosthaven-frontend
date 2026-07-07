@@ -1,0 +1,80 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Login – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <div class="auth-split">
+    <div class="auth-visual" data-parallax="0.05">
+      <img src="https://images.unsplash.com/photo-1519974719765-e6559eac2575?w=1400&q=80&auto=format&fit=crop" alt="Futuristic architecture"/>
+      <div class="auth-visual-content">
+        <span class="tag">HostHaven Network</span>
+        <h2 class="text-chrome">Stay somewhere<br/>extraordinary.</h2>
+        <p>Curated properties across the world's most striking cities — booked, managed, and hosted through one seamless platform.</p>
+      </div>
+    </div>
+    <div class="auth-form-side">
+      <div class="auth-card corner-brackets">
+        <h1 class="text-neon-gradient">Login to HostHaven</h1>
+        <p class="auth-subtitle">Welcome back! Please enter your credentials.</p>
+
+        <div id="alertBox"></div>
+
+        <form id="loginForm">
+          <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" placeholder="Enter your username" required/>
+          </div>
+          <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" placeholder="Enter your password" required/>
+          </div>
+          <button type="submit" class="btn-primary w-full" id="submitBtn">Login</button>
+        </form>
+
+        <div class="auth-footer">
+          Don't have an account? <a href="register.html">Register here</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script>
+    // Redirect if already logged in
+    if (Store.get('user')) redirect('index.html');
+
+    const form = document.getElementById('loginForm');
+    const alertBox = document.getElementById('alertBox');
+    const submitBtn = document.getElementById('submitBtn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Logging in...';
+      alertBox.innerHTML = '';
+
+      try {
+        const user = await AuthService.login(username, password);
+        Store.set('user', user);
+        redirect('index.html');
+      } catch (err) {
+        showAlert(alertBox, err.message || 'Login failed. Please check your credentials.', true);
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Login';
+      }
+    });
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="page-container">
+    <div class="hero-cinematic dash-hero" data-parallax="0.06">
+      <img src="https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1600&q=80&auto=format&fit=crop" alt="Neon-lit skyline"/>
+      <div class="hero-cinematic-content">
+        <div class="status-live-pip"><span class="dot"></span>Live Overview</div>
+        <h1 id="welcomeTitle" class="text-chrome">Dashboard</h1>
+      </div>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="stat-cards-container overlap-panel" id="statCards">
+      <div class="stat-card" style="border-left-color:#2563eb">
+        <div class="stat-label">Total Properties</div>
+        <div class="stat-value" id="statListings">–</div>
+        <div class="stat-sub">Listed on platform</div>
+      </div>
+      <div class="stat-card" style="border-left-color:#10b981">
+        <div class="stat-label" id="bookingLabel">My Bookings</div>
+        <div class="stat-value" id="statBookings">–</div>
+        <div class="stat-sub">Total reservations</div>
+      </div>
+      <div class="stat-card" style="border-left-color:#f59e0b">
+        <div class="stat-label">Active Stays</div>
+        <div class="stat-value" id="statActive">–</div>
+        <div class="stat-sub">Currently confirmed</div>
+      </div>
+      <div class="stat-card" style="border-left-color:#6366f1">
+        <div class="stat-label">Completed Trips</div>
+        <div class="stat-value" id="statCompleted">–</div>
+        <div class="stat-sub">Successfully checked out</div>
+      </div>
+    </div>
+
+    <!-- Chart + Activity -->
+    <div class="dashboard-grid">
+      <div class="chart-card wire-grid-bg corner-brackets">
+        <h3>📊 Monthly Occupancy Trend</h3>
+        <div class="chart-bars" id="chartBars"></div>
+      </div>
+      <div class="activity-card">
+        <h3>🕐 Recent Activity</h3>
+        <div id="recentActivity"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script src="js/components/layout/navbar.js"></script>
+  <script>
+    const user = requireAuth();
+    renderNavbar('dashboard');
+    document.getElementById('welcomeTitle').textContent = `Welcome back, ${user.fullName || user.username}! 👋`;
+    if (user.role !== 'GUEST') document.getElementById('bookingLabel').textContent = 'Total Reservations';
+
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+
+    async function loadDashboard() {
+      try {
+        const [listings, bookings] = await Promise.all([
+          ListingService.getAll(),
+          BookingService.getAll().catch(() => []),
+        ]);
+
+        Store.set('listings', listings);
+        Store.set('bookings', bookings);
+
+        document.getElementById('statListings').textContent  = listings.length;
+        document.getElementById('statBookings').textContent  = bookings.length;
+        document.getElementById('statActive').textContent    = bookings.filter(b => b.status === 'CONFIRMED').length;
+        document.getElementById('statCompleted').textContent = bookings.filter(b => b.status === 'COMPLETED').length;
+
+        renderChart(bookings);
+        renderActivity(bookings);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderChart(bookings) {
+      const counts = [0, 0, 0, 0, 0, 0];
+      bookings.forEach(b => {
+        const m = new Date(b.checkInDate).getMonth();
+        if (m < 6) counts[m]++;
+      });
+      const max = Math.max(...counts, 1);
+      const container = document.getElementById('chartBars');
+      container.innerHTML = MONTHS.map((m, i) => {
+        const pct = Math.round((counts[i] / max) * 100);
+        return `
+          <div class="chart-bar-wrap">
+            <div class="chart-bar-val">${counts[i]}</div>
+            <div class="chart-bar" style="height:${Math.max(pct, 4)}%"></div>
+            <div class="chart-bar-label">${m}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderActivity(bookings) {
+      const container = document.getElementById('recentActivity');
+      const recent = [...bookings].sort((a, b) => b.id - a.id).slice(0, 5);
+      if (!recent.length) {
+        container.innerHTML = '<p class="text-muted">No recent activity found.</p>';
+        return;
+      }
+      const icons = { PENDING: '⏳', CONFIRMED: '✅', CHECKED_IN: '🏠', COMPLETED: '🎉', CANCELLED: '❌' };
+      container.innerHTML = recent.map(b => `
+        <div class="activity-item">
+          <div class="activity-icon">${icons[b.status] || '📋'}</div>
+          <div class="activity-info">
+            <div class="a-title">${b.listing?.title || 'Booking #' + b.id}</div>
+            <div class="a-date">${statusBadge(b.status)} · ${formatDate(b.checkInDate)}</div>
+          </div>
+        </div>`).join('');
+    }
+
+    loadDashboard();
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My Bookings – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="page-container">
+    <div class="page-header"><h1>My Bookings</h1></div>
+    <div id="alertBox"></div>
+    <div id="bookingsContainer"><div class="spinner-wrap"><div class="spinner"></div></div></div>
+  </div>
+
+  <!-- Review Modal -->
+  <div class="modal-overlay hidden" id="reviewModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="reviewTitle">Rate your stay</h2>
+        <button class="close-btn" id="closeReview">×</button>
+      </div>
+      <div id="reviewAlert"></div>
+      <div class="form-group">
+        <label>Rating</label>
+        <div class="star-rating" id="starRating">
+          <span class="star active" data-val="1" role="button" aria-label="Rate 1 stars">⭐</span>
+          <span class="star active" data-val="2" role="button" aria-label="Rate 2 stars">⭐</span>
+          <span class="star active" data-val="3" role="button" aria-label="Rate 3 stars">⭐</span>
+          <span class="star active" data-val="4" role="button" aria-label="Rate 4 stars">⭐</span>
+          <span class="star active" data-val="5" role="button" aria-label="Rate 5 stars">⭐</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Comment</label>
+        <textarea id="reviewComment" placeholder="Tell us about your experience..." required></textarea>
+      </div>
+      <button class="btn-primary w-full" id="submitReviewBtn">Submit Review</button>
+    </div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script src="js/components/layout/navbar.js"></script>
+  <script>
+    const user = requireAuth();
+    renderNavbar('bookings');
+
+    const container  = document.getElementById('bookingsContainer');
+    const alertBox   = document.getElementById('alertBox');
+    const reviewModal= document.getElementById('reviewModal');
+
+    let selectedRating  = 5;
+    let activeBookingId = null;
+
+    async function loadBookings() {
+      container.innerHTML = spinner();
+      try {
+        const bookings = await BookingService.getAll();
+        Store.set('bookings', bookings);
+        renderBookings(bookings);
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    function renderBookings(bookings) {
+      if (!bookings.length) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📅</div>
+            <h3>No bookings yet</h3>
+            <p>Start exploring properties and make a reservation.</p>
+            <a href="listings.html" class="btn-primary">Browse Properties</a>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Property</th>
+                <th>Check In</th>
+                <th>Check Out</th>
+                <th>Total Price</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bookings.map(b => `
+                <tr>
+                  <td><strong>${b.listing?.title || '–'}</strong></td>
+                  <td>${formatDate(b.checkInDate)}</td>
+                  <td>${formatDate(b.checkOutDate)}</td>
+                  <td>${formatPrice(b.totalPrice)}</td>
+                  <td>${statusBadge(b.status)}</td>
+                  <td class="td-actions">
+                    ${b.status === 'COMPLETED' && !b.isRated
+                      ? `<button class="btn-primary btn-sm review-btn" data-id="${b.id}" data-title="${b.listing?.title || ''}">⭐ Give Rating</button>`
+                      : ''}
+                    ${b.status === 'COMPLETED' && b.isRated
+                      ? `<button class="btn-disabled" disabled>✓ Rated</button>`
+                      : ''}
+                    ${b.status !== 'CANCELLED' && b.status !== 'COMPLETED'
+                      ? `<button class="btn-danger btn-sm cancel-btn" data-id="${b.id}">Cancel</button>`
+                      : ''}
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+
+      document.querySelectorAll('.cancel-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Cancel this booking?')) return;
+          try {
+            await BookingService.cancel(btn.dataset.id);
+            showAlert(alertBox, 'Booking cancelled.', false);
+            loadBookings();
+          } catch (err) { showAlert(alertBox, err.message, true); }
+        });
+      });
+
+      document.querySelectorAll('.review-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeBookingId = btn.dataset.id;
+          document.getElementById('reviewTitle').textContent = `Rate your stay at ${btn.dataset.title}`;
+          document.getElementById('reviewComment').value = '';
+          selectedRating = 5;
+          document.querySelectorAll('.star').forEach(s => {
+            s.classList.add('active'); s.classList.remove('inactive');
+          });
+          reviewModal.classList.remove('hidden');
+        });
+      });
+    }
+
+    // Star rating
+    document.querySelectorAll('.star').forEach(star => {
+      star.addEventListener('click', () => {
+        selectedRating = parseInt(star.dataset.val);
+        document.querySelectorAll('.star').forEach(s => {
+          const v = parseInt(s.dataset.val);
+          s.classList.toggle('active', v <= selectedRating);
+          s.classList.toggle('inactive', v > selectedRating);
+        });
+      });
+    });
+
+    document.getElementById('closeReview').addEventListener('click', () => reviewModal.classList.add('hidden'));
+    reviewModal.addEventListener('click', e => { if (e.target === reviewModal) reviewModal.classList.add('hidden'); });
+
+    document.getElementById('submitReviewBtn').addEventListener('click', async () => {
+      const comment = document.getElementById('reviewComment').value;
+      const alertEl = document.getElementById('reviewAlert');
+      if (!comment.trim()) { showAlert(alertEl, 'Please enter a comment.', true); return; }
+      try {
+        await ReviewService.create({ bookingId: activeBookingId, rating: selectedRating, comment });
+        showAlert(alertEl, 'Review submitted successfully!', false);
+        setTimeout(() => { reviewModal.classList.add('hidden'); loadBookings(); }, 1200);
+      } catch (err) { showAlert(alertEl, err.message, true); }
+    });
+
+    loadBookings();
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>

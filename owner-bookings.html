@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage Stays – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="page-container">
+    <div class="page-header"><h1>Manage Stays</h1></div>
+    <div id="alertBox"></div>
+    <div id="bookingsContainer"><div class="spinner-wrap"><div class="spinner"></div></div></div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script src="js/components/layout/navbar.js"></script>
+  <script>
+    const user = requireAuth();
+    renderNavbar('owner-bookings');
+
+    const container = document.getElementById('bookingsContainer');
+    const alertBox  = document.getElementById('alertBox');
+
+    async function loadBookings() {
+      container.innerHTML = spinner();
+      try {
+        const bookings = await BookingService.getOwner();
+        Store.set('bookings', bookings);
+        renderTable(bookings);
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    function renderTable(bookings) {
+      if (!bookings.length) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">🏘️</div>
+            <h3>No reservations yet</h3>
+            <p>When guests book your properties, they will appear here.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Guest</th>
+                <th>Property</th>
+                <th>Check In</th>
+                <th>Check Out</th>
+                <th>Earnings</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bookings.map(b => `
+                <tr>
+                  <td>${b.guest?.fullName || b.guest?.username || '–'}</td>
+                  <td>${b.listing?.title || '–'}</td>
+                  <td>${formatDate(b.checkInDate)}</td>
+                  <td>${formatDate(b.checkOutDate)}</td>
+                  <td><strong>${formatPrice(b.totalPrice)}</strong></td>
+                  <td>${statusBadge(b.status)}</td>
+                  <td class="td-actions">
+                    ${b.status === 'PENDING'
+                      ? `<button class="btn-success btn-sm action-btn" data-id="${b.id}" data-action="confirm">Confirm</button>` : ''}
+                    ${b.status === 'CONFIRMED'
+                      ? `<button class="btn-primary btn-sm action-btn" data-id="${b.id}" data-action="checkIn">Check-in</button>` : ''}
+                    ${b.status === 'CHECKED_IN'
+                      ? `<button class="btn-warning btn-sm action-btn" data-id="${b.id}" data-action="checkOut">Check-out</button>` : ''}
+                    ${(b.status === 'PENDING' || b.status === 'CONFIRMED')
+                      ? `<button class="btn-danger btn-sm action-btn" data-id="${b.id}" data-action="cancel">Cancel</button>` : ''}
+                    ${b.status === 'COMPLETED' || b.status === 'CANCELLED' || b.status === 'CHECKED_IN'
+                      ? `<span class="text-muted">–</span>` : ''}
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+
+      const confirmLabels = { confirm: 'confirm this booking', checkIn: 'check in this guest', checkOut: 'check out this guest', cancel: 'cancel this booking' };
+
+      document.querySelectorAll('.action-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const { id, action } = btn.dataset;
+          if (!confirm(`Are you sure you want to ${confirmLabels[action]}?`)) return;
+          btn.disabled = true;
+          try {
+            if (action === 'confirm')  await BookingService.confirm(id);
+            if (action === 'checkIn')  await BookingService.checkIn(id);
+            if (action === 'checkOut') await BookingService.checkOut(id);
+            if (action === 'cancel')   await BookingService.cancel(id);
+            showAlert(alertBox, `Action "${action}" completed successfully.`, false);
+            loadBookings();
+          } catch (err) {
+            showAlert(alertBox, err.message, true);
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    loadBookings();
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>

@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Properties – HostHaven</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="page-container">
+    <div class="hero-cinematic" data-parallax="0.06" style="aspect-ratio:24/7">
+      <img src="https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=1600&q=80&auto=format&fit=crop" alt="Abstract neon architecture"/>
+      <div class="hero-cinematic-content" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+        <div>
+          <div class="status-live-pip" style="margin-bottom:.6rem"><span class="dot"></span>Marketplace</div>
+          <h1 class="text-chrome" style="margin-bottom:0">Available Properties</h1>
+        </div>
+        <button class="btn-primary" id="addListingBtn" style="display:none">+ Add New Listing</button>
+      </div>
+    </div>
+
+    <div id="alertBox"></div>
+
+    <!-- Filter Bar -->
+    <div class="filter-bar overlap-panel corner-brackets" style="margin-top:-56px">
+      <select id="statusFilter">
+        <option value="">All Statuses</option>
+        <option value="ACTIVE">Active</option>
+        <option value="MAINTENANCE">Maintenance</option>
+        <option value="DRAFT">Draft</option>
+        <option value="SUSPENDED">Suspended</option>
+      </select>
+      <input type="text" id="searchInput" placeholder="🔍 Search properties..."/>
+    </div>
+
+    <div id="listingsContainer"><div class="spinner-wrap"><div class="spinner"></div></div></div>
+  </div>
+
+  <!-- Listing Form Modal -->
+  <div class="modal-overlay hidden" id="listingModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalTitle">Create New Listing</h2>
+        <button class="close-btn" id="closeModal">×</button>
+      </div>
+      <div id="modalAlert"></div>
+      <form id="listingForm">
+        <input type="hidden" id="editId"/>
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" name="title" id="fTitle" placeholder="Cozy Beachfront Villa" required/>
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea name="description" id="fDesc" placeholder="Describe your property..."></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Address</label>
+            <input type="text" name="address" id="fAddress" placeholder="123 Ocean Drive, Miami" required/>
+          </div>
+          <div class="form-group">
+            <label>Base Price (₹/night)</label>
+            <input type="number" name="basePrice" id="fPrice" placeholder="150" required/>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Owner</label>
+          <select name="ownerId" id="fOwner" required>
+            <option value="">Select an owner</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Benefits</label>
+          <textarea name="benefits" id="fBenefits" placeholder="WiFi, Pool, AC, Kitchen..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Villa Picture URL</label>
+          <input type="url" name="imageUrl" id="fImageUrl" placeholder="https://example.com/your-villa.jpg"/>
+          <small class="form-hint">Paste a link to a photo of the villa. Leave blank to use a default photo.</small>
+        </div>
+        <div class="form-group" id="fImagePreviewWrap" style="display:none">
+          <img id="fImagePreview" alt="Villa preview" style="max-width:100%;border-radius:8px;max-height:200px;object-fit:cover"/>
+        </div>
+        <button type="submit" class="btn-primary w-full" id="formSubmitBtn">Publish Listing</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/services/api.js"></script>
+  <script src="js/store/store.js"></script>
+  <script src="js/components/layout/navbar.js"></script>
+  <script>
+    const user = requireAuth();
+    renderNavbar('listings');
+
+    const alertBox          = document.getElementById('alertBox');
+    const listingsContainer = document.getElementById('listingsContainer');
+    const addListingBtn     = document.getElementById('addListingBtn');
+    const listingModal      = document.getElementById('listingModal');
+    const closeModal        = document.getElementById('closeModal');
+    const modalTitle        = document.getElementById('modalTitle');
+    const listingForm       = document.getElementById('listingForm');
+    const modalAlert        = document.getElementById('modalAlert');
+    const formSubmitBtn     = document.getElementById('formSubmitBtn');
+    const statusFilter      = document.getElementById('statusFilter');
+    const searchInput       = document.getElementById('searchInput');
+    const fImageUrl          = document.getElementById('fImageUrl');
+    const fImagePreviewWrap  = document.getElementById('fImagePreviewWrap');
+    const fImagePreview      = document.getElementById('fImagePreview');
+
+    fImageUrl.addEventListener('input', () => {
+      const url = fImageUrl.value.trim();
+      if (url) {
+        fImagePreview.src = url;
+        fImagePreviewWrap.style.display = 'block';
+      } else {
+        fImagePreviewWrap.style.display = 'none';
+      }
+    });
+
+    let allListings = [];
+    let allBookings = [];
+    let owners      = [];
+
+    // Show add button for property owners and admins
+    if (user.role === 'PROPERTY_OWNER' || user.role === 'HOSPITALITY_ADMIN') addListingBtn.style.display = 'inline-flex';
+
+    // ---- Load Data ----
+    async function loadListings() {
+      listingsContainer.innerHTML = spinner();
+      try {
+        allListings = await ListingService.getAll();
+        if (user) allBookings = await BookingService.getAll().catch(() => []);
+        renderListings();
+      } catch (err) {
+        listingsContainer.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    async function loadOwners() {
+      try {
+        owners = await ListingService.getOwners();
+        const sel = document.getElementById('fOwner');
+        sel.innerHTML = '<option value="">Select an owner</option>' +
+          owners.map(o => `<option value="${o.id}">${o.fullName} (@${o.username})</option>`).join('');
+      } catch (e) { console.error(e); }
+    }
+
+    // ---- Render ----
+    function renderListings() {
+      const filterStatus = statusFilter.value;
+      const search = searchInput.value.toLowerCase();
+      let list = allListings;
+      if (filterStatus) list = list.filter(l => l.status === filterStatus);
+      if (search) list = list.filter(l =>
+        l.title.toLowerCase().includes(search) || l.address.toLowerCase().includes(search));
+
+      if (!list.length) {
+        listingsContainer.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">🏘️</div>
+            <h3>No properties found</h3>
+            <p>Try adjusting your search or filter.</p>
+          </div>`;
+        return;
+      }
+
+      listingsContainer.innerHTML = `<div class="listings-grid">${list.map(item => cardHTML(item)).join('')}</div>`;
+      attachCardListeners();
+    }
+
+    function cardHTML(item) {
+      const existingBooking = allBookings.find(b => b.listing?.id === item.id && b.status !== 'CANCELLED');
+      let actionBtns = `<a href="listing-detail.html?id=${item.id}" class="btn-secondary btn-sm">View</a>`;
+
+      if (user.role === 'GUEST') {
+        if (existingBooking) {
+          const label = existingBooking.status === 'PENDING' ? '⏳ Pending' : '✓ Booked';
+          actionBtns += ` <button class="btn-disabled btn-sm" disabled>${label}</button>`;
+        } else {
+          actionBtns += ` <button class="btn-primary btn-sm book-btn" data-id="${item.id}">Book Now</button>`;
+        }
+      }
+      if (user.role === 'HOSPITALITY_ADMIN') {
+        actionBtns += `
+          <button class="btn-warning btn-sm edit-btn" data-id="${item.id}">Edit</button>
+          <button class="btn-danger btn-sm delete-btn" data-id="${item.id}">Delete</button>`;
+      }
+      if (user.role === 'PROPERTY_OWNER' && item.owner && item.owner.id === user.id) {
+        actionBtns += `
+          <button class="btn-warning btn-sm edit-btn" data-id="${item.id}">Edit</button>`;
+      }
+
+      return `
+        <div class="listing-card" data-id="${item.id}">
+          <div class="listing-card-thumb">${item.imageUrl
+            ? `<img src="${item.imageUrl}" alt="${item.title}" loading="lazy" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.textContent='🏠'"/>`
+            : '🏠'}</div>
+          <div class="listing-card-body">
+            <h3>${item.title}</h3>
+            <div class="listing-card-address">📍 ${item.address}</div>
+            <div class="listing-card-meta">
+              <div class="listing-card-price">${formatPrice(item.basePrice)} <span>/ night</span></div>
+              <div class="listing-card-rating">⭐ ${item.averageRating || '0.00'}</div>
+            </div>
+            <div style="margin-bottom:0.75rem">${statusBadge(item.status)}</div>
+            <div class="listing-card-actions">${actionBtns}</div>
+          </div>
+        </div>`;
+    }
+
+    function attachCardListeners() {
+      // Book Now
+      document.querySelectorAll('.book-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          window.location.href = `listing-detail.html?id=${btn.dataset.id}`;
+        });
+      });
+
+      // Edit
+      document.querySelectorAll('.edit-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const item = allListings.find(l => l.id == btn.dataset.id);
+          if (!item) return;
+          await loadOwners();
+          openModal(item);
+        });
+      });
+
+      // Delete
+      document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Delete this listing?')) return;
+          try {
+            await ListingService.delete(btn.dataset.id);
+            showAlert(alertBox, 'PropertyListing deleted successfully.', false);
+            loadListings();
+          } catch (err) {
+            showAlert(alertBox, err.message, true);
+          }
+        });
+      });
+    }
+
+    // ---- Modal ----
+    function openModal(item = null) {
+      listingModal.classList.remove('hidden');
+      modalAlert.innerHTML = '';
+      const ownerSelect = document.getElementById('fOwner');
+
+      if (item) {
+        modalTitle.textContent = 'Edit Listing';
+        formSubmitBtn.textContent = 'Update Listing';
+        document.getElementById('editId').value = item.id;
+        document.getElementById('fTitle').value   = item.title;
+        document.getElementById('fDesc').value    = item.description;
+        document.getElementById('fAddress').value = item.address;
+        document.getElementById('fPrice').value   = item.basePrice;
+        document.getElementById('fBenefits').value= item.benefits || '';
+        fImageUrl.value = item.imageUrl || '';
+        if (item.imageUrl) {
+          fImagePreview.src = item.imageUrl;
+          fImagePreviewWrap.style.display = 'block';
+        } else {
+          fImagePreviewWrap.style.display = 'none';
+        }
+        if (item.owner) ownerSelect.value = item.owner.id;
+      } else {
+        modalTitle.textContent = 'Create New Listing';
+        formSubmitBtn.textContent = 'Publish Listing';
+        listingForm.reset();
+        document.getElementById('editId').value = '';
+        fImagePreviewWrap.style.display = 'none';
+      }
+
+      // If the logged-in user is a property owner, lock the owner field to themselves
+      if (user.role === 'PROPERTY_OWNER') {
+        ownerSelect.value = user.id;
+        ownerSelect.disabled = true;
+      } else {
+        ownerSelect.disabled = false;
+      }
+    }
+
+    function closeModalFn() { listingModal.classList.add('hidden'); listingForm.reset(); fImagePreviewWrap.style.display = 'none'; }
+
+    addListingBtn.addEventListener('click', async () => { await loadOwners(); openModal(); });
+    closeModal.addEventListener('click', closeModalFn);
+    listingModal.addEventListener('click', e => { if (e.target === listingModal) closeModalFn(); });
+
+    // ---- Form Submit ----
+    listingForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('editId').value;
+      const payload = {
+        title:      document.getElementById('fTitle').value,
+        description:document.getElementById('fDesc').value,
+        address:    document.getElementById('fAddress').value,
+        basePrice:  parseFloat(document.getElementById('fPrice').value),
+        ownerId:    parseInt(document.getElementById('fOwner').value) || null,
+        benefits:   document.getElementById('fBenefits').value,
+        imageUrl:   fImageUrl.value.trim(),
+      };
+
+      formSubmitBtn.disabled = true;
+      try {
+        if (editId) {
+          await ListingService.update(editId, payload);
+          showAlert(modalAlert, 'PropertyListing updated successfully.', false);
+        } else {
+          await ListingService.create(payload);
+          showAlert(modalAlert, 'PropertyListing created successfully.', false);
+        }
+        setTimeout(() => { closeModalFn(); loadListings(); }, 2000);
+      } catch (err) {
+        if (err.status === 409) showAlert(modalAlert, 'A listing with this title already exists.', true);
+        else showAlert(modalAlert, err.message || 'Failed to save listing.', true);
+      } finally {
+        formSubmitBtn.disabled = false;
+      }
+    });
+
+    // ---- Filter & Search ----
+    statusFilter.addEventListener('change', () => loadListings());
+    searchInput.addEventListener('input', renderListings);
+
+    loadListings();
+  </script>
+  <script src="js/theme-fx.js"></script>
+</body>
+</html>
